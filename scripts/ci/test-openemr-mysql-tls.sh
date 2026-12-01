@@ -110,8 +110,9 @@ docker run -d \
   "${MYSQL_IMAGE}" >/dev/null
 
 mysql_ready=0
-for _ in $(seq 1 45); do
-  if docker exec "${MYSQL_CONTAINER}" mysqladmin -uroot -ptestpass ping >/dev/null 2>&1; then
+for _ in $(seq 1 60); do
+  if docker logs "${MYSQL_CONTAINER}" 2>&1 | grep -q "port: 3306  MySQL Community Server" && \
+     docker exec "${MYSQL_CONTAINER}" mysqladmin --protocol=tcp -h 127.0.0.1 -P 3306 -uroot -ptestpass ping >/dev/null 2>&1; then
     mysql_ready=1
     break
   fi
@@ -119,7 +120,7 @@ for _ in $(seq 1 45); do
 done
 
 if [[ "${mysql_ready}" -ne 1 ]]; then
-  echo "ERROR: MySQL container failed to start within 45s" >&2
+  echo "ERROR: MySQL container failed to start within 60s" >&2
   docker logs "${MYSQL_CONTAINER}" >&2 || true
   exit 1
 fi
@@ -141,7 +142,7 @@ docker exec -e MYSQL_HOST_ALIAS="${MYSQL_HOST_ALIAS}" "${MYSQL_CONTAINER}" sh -c
   cp /tmp/server-cert.pem /var/lib/mysql/server-cert.pem
   cp /tmp/server-key.pem /var/lib/mysql/server-key.pem
   chown mysql:mysql /var/lib/mysql/ca.pem /var/lib/mysql/server-cert.pem /var/lib/mysql/server-key.pem
-  mysql -uroot -ptestpass -e "
+  mysql --protocol=tcp -h 127.0.0.1 -P 3306 -uroot -ptestpass -e "
     ALTER INSTANCE RELOAD TLS;
     SET GLOBAL require_secure_transport = ON;
     GRANT ALL PRIVILEGES ON *.* TO '\''openemr'\''@'\''%'\'';
